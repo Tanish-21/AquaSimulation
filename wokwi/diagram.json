@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "author": "AQUASMART",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_do",
+      "top": -110,
+      "left": -170,
+      "attrs": { "label": "DO (Sim mg/L)" }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_temp",
+      "top": -10,
+      "left": -170,
+      "attrs": { "label": "Temp (Sim C)" }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_ph",
+      "top": 90,
+      "left": -170,
+      "attrs": { "label": "pH (Sim)" }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_water",
+      "top": 190,
+      "left": -170,
+      "attrs": { "label": "Water (Sim %)" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_aerator",
+      "top": -40,
+      "left": 180,
+      "attrs": { "color": "green", "label": "Aerator" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_aerator",
+      "top": 30,
+      "left": 170,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_feeder",
+      "top": 90,
+      "left": 180,
+      "attrs": { "color": "orange", "label": "Feeder" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_feeder",
+      "top": 160,
+      "left": 170,
+      "attrs": { "value": "220" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "pot_do:VCC", "esp:3V3", "red", [] ],
+    [ "pot_do:GND", "esp:GND.1", "black", [] ],
+    [ "pot_do:SIG", "esp:34", "cyan", [] ],
+
+    [ "pot_temp:VCC", "esp:3V3", "red", [] ],
+    [ "pot_temp:GND", "esp:GND.1", "black", [] ],
+    [ "pot_temp:SIG", "esp:35", "yellow", [] ],
+
+    [ "pot_ph:VCC", "esp:3V3", "red", [] ],
+    [ "pot_ph:GND", "esp:GND.1", "black", [] ],
+    [ "pot_ph:SIG", "esp:32", "green", [] ],
+
+    [ "pot_water:VCC", "esp:3V3", "red", [] ],
+    [ "pot_water:GND", "esp:GND.1", "black", [] ],
+    [ "pot_water:SIG", "esp:33", "blue", [] ],
+
+    [ "esp:25", "r_aerator:1", "green", [] ],
+    [ "r_aerator:2", "led_aerator:A", "green", [] ],
+    [ "led_aerator:C", "esp:GND.2", "black", [] ],
+
+    [ "esp:26", "r_feeder:1", "orange", [] ],
+    [ "r_feeder:2", "led_feeder:A", "orange", [] ],
+    [ "led_feeder:C", "esp:GND.2", "black", [] ]
+  ],
+  "dependencies": {}
+}
