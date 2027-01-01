@@ -1,21 +1,45 @@
-How to Run the Virtual Simulation
+AquaSimulation 🌊
 
-1.Open wokwi.com, create a new ESP32 project, and paste in
-**wokwi/sketch.ino**, 
-**wokwi/diagram.json**, 
-and **wokwi/libraries.txt**.
+AquaSimulation is an ESP32-based virtual water quality monitoring system. It uses Wokwi for hardware simulation and a React dashboard to display live sensor readings, alerts, and safety LED responses.
 
+🚀 How to Run the Virtual Simulation
 
-2.Click Start Simulation in Wokwi.
+Step 1: Set Up Wokwi
 
-3.Start the React app (npm run dev), open /dashboard, and click Connect Wokwi in the Virtual Simulation card.
-4.Turn the virtual potentiometers in Wokwi (e.g., drop pot_do below 4.0 mg/L) to see live readings, alerts, and the ESP32's local safety LED respond
+Open Wokwi.
 
+Create a new ESP32 project.
 
-#code setup
+Copy and paste the following project files:
 
-1.git clone https:/github.com/Tanish-21/AquaSimulation.git
+wokwi/sketch.ino
 
-2.cd frontend  ->  npm install
+wokwi/diagram.json
 
-3.npm start
+wokwi/libraries.txt
+
+Step 2: Start the Simulation
+
+Click Start Simulation in Wokwi.
+
+Wait for the ESP32 simulation to start.
+
+Check that all virtual components are working.
+
+Step 3: Start the React Dashboard
+
+Open your project in a terminal.
+
+Navigate to the frontend directory.
+
+Install the required dependencies.
+
+Start the development server.
+
+cd frontend
+npm install
+npm run dev
+
+Open the dashboard at the local URL displayed in your terminal (usually http://localhost:5173/dashboard).
+
+Navigate to the Virtual Simulation card.
