@@ -27,7 +27,7 @@ const char* WIFI_PASSWORD = "";
 const char* MQTT_HOST = "broker.hivemq.com";
 const int MQTT_PORT = 1883;
 const char* DEVICE_ID = "sim-pond-01";
-const char* TOPIC_PREFIX = "aquasmart/demo/thanish-pond-01";
+const char* TOPIC_PREFIX = "aquasmart/demo/user-pond-01";
 
 String telemetryTopic;
 String commandTopic;

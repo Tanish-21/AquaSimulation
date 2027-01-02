@@ -1,7 +1,7 @@
 /*
  * AQUASMART — Wokwi ESP32 Simulation Firmware (Pond 3 — Catla & Shrimp)
  *
- * Uses a separate TOPIC_PREFIX ("aquasmart/demo/thanish-pond-03") and
+ * Uses a separate TOPIC_PREFIX ("aquasmart/demo/user-pond-03") and
  * DEVICE_ID ("sim-pond-03") so you can run Pond 3 independently from Pond 1 & 2.
  */
 
@@ -15,7 +15,7 @@ const char* WIFI_PASSWORD = "";
 const char* MQTT_HOST = "broker.hivemq.com";
 const int MQTT_PORT = 1883;
 const char* DEVICE_ID = "sim-pond-03";
-const char* TOPIC_PREFIX = "aquasmart/demo/thanish-pond-03";
+const char* TOPIC_PREFIX = "aquasmart/demo/user-pond-03";
 
 String telemetryTopic;
 String commandTopic;

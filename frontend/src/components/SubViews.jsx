@@ -246,8 +246,15 @@ export function AlertsView({ alerts, onAcknowledge, onClearResolved, t }) {
                     {alert.severity === 'error' ? 'error' : 'warning'}
                   </span>
                   <div>
-                    <p className="font-semibold text-label-lg">{alert.title}</p>
-                    <p className="text-body-md">{alert.message}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-label-lg">{alert.title}</p>
+                      {alert.pondLabel && (
+                        <span className="px-2 py-0.5 rounded-full bg-light-surface-container-lowest/80 text-light-on-surface text-label-sm font-semibold">
+                          {alert.pondLabel}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-body-md mt-0.5">{alert.message}</p>
                     <p className="text-label-sm opacity-80 mt-0.5">{alert.time}</p>
                   </div>
                 </div>
@@ -360,7 +367,7 @@ export function HelpView({ t }) {
           <div className="p-4 rounded-md bg-light-surface-container-low border border-light-outline-variant">
             <h3 className="font-title text-title-md text-light-on-surface mb-2">Wokwi Virtual Simulation</h3>
             <ul className="flex flex-col gap-1.5 text-light-on-surface-variant">
-              <li>1. Start your ESP32 project on wokwi.com with `aquasmart/demo/thanish-pond-01`.</li>
+              <li>1. Start your ESP32 project on wokwi.com with `aquasmart/demo/user-pond-01`.</li>
               <li>2. Switch to <strong>Wokwi Sim</strong> and click <strong>Connect Wokwi</strong>.</li>
               <li>3. Turn the 4 potentiometers to test live alerts and LEDs.</li>
             </ul>

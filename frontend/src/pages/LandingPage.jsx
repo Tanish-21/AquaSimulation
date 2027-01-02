@@ -4,7 +4,7 @@ export default function LandingPage() {
   return (
     <div className="bg-light-surface text-light-on-surface font-body min-h-screen flex flex-col">
       {/* Top Site Navigation */}
-      <header className="bg-navy-sidebar text-on-navy-sidebar px-6 py-4">
+      <header className="sticky top-0 z-30 bg-navy-sidebar text-on-navy-sidebar px-6 py-4 shadow-sm">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <img

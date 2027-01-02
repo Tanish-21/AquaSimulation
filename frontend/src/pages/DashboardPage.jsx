@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { translations } from '../i18n/translations';
 import {
   DEFAULT_WOKWI_CONFIG,
   WokwiMqttService,
   getWokwiTopics,
 } from '../services/wokwiMqtt';
+import Navbar, { MobileBottomNav, MobileTopBar } from '../components/Navbar';
 import SensorCard from '../components/SensorCard';
 import {
   AlertsView,
@@ -22,7 +22,7 @@ const INITIAL_PONDS = {
     tempVal: '28.0',
     phVal: '7.5',
     levelVal: '70',
-    topicPrefix: 'aquasmart/demo/thanish-pond-01',
+    topicPrefix: 'aquasmart/demo/user-pond-01',
     constraints: {
       doMin: '5.0',
       tempMin: '24.0',
@@ -38,7 +38,7 @@ const INITIAL_PONDS = {
     tempVal: '27.4',
     phVal: '7.4',
     levelVal: '78',
-    topicPrefix: 'aquasmart/demo/thanish-pond-02',
+    topicPrefix: 'aquasmart/demo/user-pond-02',
     constraints: {
       doMin: '4.5',
       tempMin: '22.0',
@@ -54,7 +54,7 @@ const INITIAL_PONDS = {
     tempVal: '28.5',
     phVal: '7.6',
     levelVal: '68',
-    topicPrefix: 'aquasmart/demo/thanish-pond-03',
+    topicPrefix: 'aquasmart/demo/user-pond-03',
     constraints: {
       doMin: '5.2',
       tempMin: '25.0',
@@ -81,16 +81,74 @@ const INITIAL_SCHEDULES = [
   { id: 's3', time: '18:00', amount: 14, enabled: true },
 ];
 
-const INITIAL_ALERTS = [
-  {
-    id: 'a1',
-    severity: 'error',
-    title: 'Low Oxygen Alert',
-    message: 'Please check aerator in Pond 1.',
-    time: '2 mins ago',
-    acknowledged: false,
-  },
-];
+const INITIAL_ALERTS = [];
+
+function evaluatePondIssues(pondLabel, constraints, readings) {
+  const issues = [];
+  const doVal = Number(readings.doVal);
+  const tempVal = Number(readings.tempVal);
+  const phVal = Number(readings.phVal);
+  const levelVal = Number(readings.levelVal);
+
+  const doMin = Number(constraints.doMin || 5.0);
+  const tempMin = Number(constraints.tempMin || 24.0);
+  const tempMax = Number(constraints.tempMax || 32.0);
+  const phMin = Number(constraints.phMin || 7.0);
+  const phMax = Number(constraints.phMax || 8.5);
+  const waterMin = Number(constraints.waterMin || 40);
+
+  if (readings.doVal !== '--' && Number.isFinite(doVal) && doVal < doMin) {
+    issues.push({
+      key: 'do:low',
+      severity: 'error',
+      title: 'Low Oxygen Alert',
+      message: `Dissolved Oxygen dropped to ${doVal.toFixed(1)} mg/L (min ${doMin} mg/L) in ${pondLabel}.`,
+    });
+  }
+  if (readings.tempVal !== '--' && Number.isFinite(tempVal)) {
+    if (tempVal < tempMin) {
+      issues.push({
+        key: 'temp:low',
+        severity: 'warning',
+        title: 'Low Temperature Alert',
+        message: `Temperature dropped to ${tempVal.toFixed(1)}°C (min ${tempMin}°C) in ${pondLabel}.`,
+      });
+    } else if (tempVal > tempMax) {
+      issues.push({
+        key: 'temp:high',
+        severity: 'error',
+        title: 'High Temperature Alert',
+        message: `Temperature rose to ${tempVal.toFixed(1)}°C (max ${tempMax}°C) in ${pondLabel}.`,
+      });
+    }
+  }
+  if (readings.phVal !== '--' && Number.isFinite(phVal)) {
+    if (phVal < phMin) {
+      issues.push({
+        key: 'ph:low',
+        severity: 'warning',
+        title: 'Low pH Alert',
+        message: `pH dropped to ${phVal.toFixed(2)} (min ${phMin}) in ${pondLabel}.`,
+      });
+    } else if (phVal > phMax) {
+      issues.push({
+        key: 'ph:high',
+        severity: 'error',
+        title: 'High pH Alert',
+        message: `pH rose to ${phVal.toFixed(2)} (max ${phMax}) in ${pondLabel}.`,
+      });
+    }
+  }
+  if (readings.levelVal !== '--' && Number.isFinite(levelVal) && levelVal < waterMin) {
+    issues.push({
+      key: 'level:low',
+      severity: 'warning',
+      title: 'Low Water Level Alert',
+      message: `Water level dropped to ${Math.round(levelVal)}% (min ${waterMin}%) in ${pondLabel}.`,
+    });
+  }
+  return issues;
+}
 
 const DEFAULT_TREND = [
   { doVal: 6.1, tempVal: 26.8 },
@@ -140,6 +198,7 @@ export default function DashboardPage() {
 
   const wokwiServicesRef = useRef({});
   const feedTimeoutRef = useRef(null);
+  const activeAlertKeysRef = useRef(new Set());
 
   useEffect(() => {
     const tick = setInterval(() => setNowMs(Date.now()), 2000);
@@ -278,6 +337,68 @@ export default function DashboardPage() {
   const hasAnyWarning = [statusTemp, statusPh, statusLevel].some(
     (s) => s.tone === 'error' || s.tone === 'warning'
   );
+
+  // Automatically record alerts for active pond and any connected Wokwi ponds
+  useEffect(() => {
+    const currentKeys = new Set();
+    const newAlerts = [];
+    const timeLabel = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+
+    const checkPond = (pondId, pondObj, readings) => {
+      const issues = evaluatePondIssues(pondObj.label, pondObj.constraints, readings);
+      issues.forEach((issue) => {
+        const fullKey = `${pondId}:${issue.key}`;
+        currentKeys.add(fullKey);
+        if (!activeAlertKeysRef.current.has(fullKey)) {
+          newAlerts.push({
+            id: `${fullKey}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+            pondId,
+            pondLabel: pondObj.label,
+            severity: issue.severity,
+            title: issue.title,
+            message: issue.message,
+            time: timeLabel,
+            acknowledged: false,
+          });
+        }
+      });
+    };
+
+    checkPond(selectedPond, pond, {
+      doVal: displayDo,
+      tempVal: displayTemp,
+      phVal: displayPh,
+      levelVal: displayLevel,
+    });
+
+    Object.entries(wokwiByPond).forEach(([pid, state]) => {
+      if (pid === selectedPond || !state?.telemetry || !ponds[pid]) return;
+      checkPond(pid, ponds[pid], {
+        doVal: state.telemetry.dissolvedOxygen.toFixed(1),
+        tempVal: state.telemetry.temperature.toFixed(1),
+        phVal: state.telemetry.ph.toFixed(2),
+        levelVal: Math.round(state.telemetry.waterLevel).toString(),
+      });
+    });
+
+    activeAlertKeysRef.current = currentKeys;
+    if (newAlerts.length > 0) {
+      setAlerts((prev) => [...newAlerts, ...prev].slice(0, 50));
+    }
+  }, [
+    selectedPond,
+    pond,
+    displayDo,
+    displayTemp,
+    displayPh,
+    displayLevel,
+    wokwiByPond,
+    ponds,
+  ]);
 
   function handleConnectWokwi() {
     const targetPondId = selectedPond;
@@ -443,86 +564,17 @@ export default function DashboardPage() {
 
   return (
     <div className="bg-light-surface text-light-on-surface font-body min-h-screen flex flex-col lg:flex-row">
-      {/* Compact Mobile Top Bar (< lg) */}
-      <div className="lg:hidden bg-navy-sidebar text-on-navy-sidebar px-4 py-3 flex items-center justify-between gap-2">
-        <Link to="/" className="flex items-center gap-2.5">
-          <img
-            src="/images/aquasmart_logo.jpg"
-            alt="AQUASMART logo"
-            className="w-9 h-9 rounded-full object-cover border border-light-inverse-primary"
-          />
-          <div>
-            <span className="font-headline text-title-md text-on-navy-sidebar block">AQUASMART</span>
-            <span className="text-label-sm opacity-90 block">{pond.label.split('|')[0].trim()}</span>
-          </div>
-        </Link>
-        <button
-          type="button"
-          onClick={() => setLang((prev) => (prev === 'en' ? 'te' : 'en'))}
-          className="px-3 py-1.5 rounded-full bg-light-inverse-surface text-light-inverse-on-surface text-label-sm font-semibold"
-        >
-          {lang === 'en' ? 'తెలుగు' : 'English'}
-        </button>
-      </div>
-
-      {/* Persistent Left Navy Sidebar (Desktop lg+) */}
-      <aside className="hidden lg:flex lg:w-64 shrink-0 bg-navy-sidebar text-on-navy-sidebar flex-col justify-between lg:min-h-screen relative overflow-hidden">
-        <div className="p-6 flex flex-col gap-6 relative z-10">
-          <Link
-            to="/"
-            className="flex flex-col items-center text-center gap-2 pb-4 border-b border-light-outline-variant/20 hover:opacity-90 transition-opacity"
-          >
-            <img
-              src="/images/aquasmart_logo.jpg"
-              alt="AQUASMART logo"
-              className="w-16 h-16 rounded-full object-cover border-2 border-light-inverse-primary"
-            />
-            <div>
-              <h1 className="font-headline text-headline-sm tracking-wide text-on-navy-sidebar">
-                AQUASMART
-              </h1>
-              <p className="text-label-sm text-light-inverse-on-surface opacity-90">{t.tagline}</p>
-            </div>
-          </Link>
-
-          <nav aria-label="Primary Navigation" className="flex flex-col gap-2">
-            {navItems.map((item) => {
-              const isActive = activeNav === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveNav(item.id)}
-                  className={`flex items-center justify-between px-4 py-3 rounded-md transition-colors duration-state-change ${
-                    isActive
-                      ? 'bg-navy-sidebar-active text-on-navy-sidebar-active font-semibold'
-                      : 'text-on-navy-sidebar hover:bg-light-inverse-surface'
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <span className="material-symbols-outlined" aria-hidden="true">
-                      {item.icon}
-                    </span>
-                    <span className="text-label-lg">{t[item.key]}</span>
-                  </span>
-                  {item.badge && (
-                    <span className="inline-flex items-center justify-center min-w-6 h-6 px-1.5 rounded-full bg-light-error text-light-on-error">
-                      <span className="text-label-sm">{item.badge}</span>
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="p-6 pt-0 relative z-10 flex flex-col gap-2">
-          <div className="rounded-md bg-light-inverse-surface p-3 text-light-inverse-on-surface">
-            <p className="text-label-sm font-semibold">Stage 1 + Wokwi Sim</p>
-            <p className="text-label-sm opacity-80">Andhra Pradesh Aquaculture</p>
-          </div>
-        </div>
-      </aside>
+      <MobileTopBar
+        pondName={pond.label.split('|')[0].trim()}
+        lang={lang}
+        onToggleLang={() => setLang((prev) => (prev === 'en' ? 'te' : 'en'))}
+      />
+      <Navbar
+        navItems={navItems}
+        activeNav={activeNav}
+        onSelectNav={setActiveNav}
+        t={t}
+      />
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
@@ -965,18 +1017,38 @@ export default function DashboardPage() {
                       {t.view_all}
                     </button>
                   </div>
-                  <div className="p-4 rounded-md bg-light-error-container text-light-on-error-container flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-2.5">
+                  {alerts.length === 0 ? (
+                    <div className="p-4 rounded-md bg-light-tertiary-container text-light-on-tertiary-container flex items-center gap-2.5">
                       <span className="material-symbols-outlined shrink-0" aria-hidden="true">
-                        error
+                        check_circle
                       </span>
-                      <div>
-                        <p className="font-semibold text-label-lg">{alerts[0]?.title || 'Low Oxygen Alert'}</p>
-                        <p className="text-body-md">{alerts[0]?.message || 'Please check aerator.'}</p>
-                      </div>
+                      <p className="text-body-md font-medium">
+                        All ponds healthy — no active alerts.
+                      </p>
                     </div>
-                    <span className="text-label-sm shrink-0">{alerts[0]?.time || '2 mins ago'}</span>
-                  </div>
+                  ) : (
+                    <div
+                      className={`p-4 rounded-md flex items-start justify-between gap-3 ${
+                        alerts[0].severity === 'error'
+                          ? 'bg-light-error-container text-light-on-error-container'
+                          : 'bg-warning-container text-on-warning-container'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <span className="material-symbols-outlined shrink-0" aria-hidden="true">
+                          {alerts[0].severity === 'error' ? 'error' : 'warning'}
+                        </span>
+                        <div>
+                          <p className="font-semibold text-label-lg">
+                            {alerts[0].title}
+                            {alerts[0].pondLabel ? ` • ${alerts[0].pondLabel}` : ''}
+                          </p>
+                          <p className="text-body-md">{alerts[0].message}</p>
+                        </div>
+                      </div>
+                      <span className="text-label-sm shrink-0">{alerts[0].time}</span>
+                    </div>
+                  )}
                 </article>
 
                 <article className="h-full rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-5 shadow-sm flex flex-col justify-between gap-3">
@@ -1060,7 +1132,7 @@ export default function DashboardPage() {
                     tempVal: null,
                     phVal: null,
                     levelVal: null,
-                    topicPrefix: `aquasmart/demo/thanish-pond-0${count}`,
+                    topicPrefix: `aquasmart/demo/user-pond-0${count}`,
                     constraints: {
                       doMin: '5.0',
                       tempMin: '24.0',
@@ -1261,41 +1333,12 @@ export default function DashboardPage() {
         </footer>
       </div>
 
-      {/* Fixed Bottom Mobile Navigation (< lg) */}
-      <nav
-        aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 bg-light-surface-container-lowest border-t border-light-outline-variant px-2 py-2 grid grid-cols-5 gap-1 z-30 shadow-md"
-      >
-        {[
-          { id: 'home', icon: 'home', key: 'nav_home' },
-          { id: 'ponds', icon: 'water', key: 'nav_ponds' },
-          { id: 'feeding', icon: 'set_meal', key: 'nav_feeding' },
-          { id: 'alerts', icon: 'notifications', key: 'nav_alerts', badge: activeAlertCount || null },
-          { id: 'settings', icon: 'settings', key: 'nav_settings' },
-        ].map((tab) => {
-          const isActive = activeNav === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveNav(tab.id)}
-              className={`relative flex flex-col items-center gap-0.5 py-1 ${
-                isActive ? 'text-light-primary font-semibold' : 'text-light-on-surface-variant'
-              }`}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">
-                {tab.icon}
-              </span>
-              <span className="text-label-sm truncate max-w-full">{t[tab.key]}</span>
-              {tab.badge && (
-                <span className="absolute top-0.5 right-3 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-light-error text-light-on-error text-[10px] font-bold">
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      <MobileBottomNav
+        activeNav={activeNav}
+        onSelectNav={setActiveNav}
+        activeAlertCount={activeAlertCount}
+        t={t}
+      />
     </div>
   );
 }

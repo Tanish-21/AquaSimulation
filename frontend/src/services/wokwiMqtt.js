@@ -2,7 +2,7 @@ import mqtt from 'mqtt';
 
 export const DEFAULT_WOKWI_CONFIG = {
   brokerUrl: 'wss://broker.hivemq.com:8884/mqtt',
-  topicPrefix: 'aquasmart/demo/thanish-pond-01',
+  topicPrefix: 'aquasmart/demo/user-pond-01',
 };
 
 export function getWokwiTopics(topicPrefix) {
