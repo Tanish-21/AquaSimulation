@@ -22,6 +22,15 @@ const INITIAL_PONDS = {
     tempVal: '28.0',
     phVal: '7.5',
     levelVal: '70',
+    topicPrefix: 'aquasmart/demo/thanish-pond-01',
+    constraints: {
+      doMin: '5.0',
+      tempMin: '24.0',
+      tempMax: '32.0',
+      phMin: '7.0',
+      phMax: '8.5',
+      waterMin: '40',
+    },
   },
   pond2: {
     label: 'Pond 2 | Rohu Fish',
@@ -29,6 +38,15 @@ const INITIAL_PONDS = {
     tempVal: '27.4',
     phVal: '7.4',
     levelVal: '78',
+    topicPrefix: 'aquasmart/demo/thanish-pond-02',
+    constraints: {
+      doMin: '4.5',
+      tempMin: '22.0',
+      tempMax: '30.0',
+      phMin: '6.8',
+      phMax: '8.2',
+      waterMin: '50',
+    },
   },
   pond3: {
     label: 'Pond 3 | Catla & Shrimp',
@@ -36,7 +54,25 @@ const INITIAL_PONDS = {
     tempVal: '28.5',
     phVal: '7.6',
     levelVal: '68',
+    topicPrefix: 'aquasmart/demo/thanish-pond-03',
+    constraints: {
+      doMin: '5.2',
+      tempMin: '25.0',
+      tempMax: '33.0',
+      phMin: '7.2',
+      phMax: '8.6',
+      waterMin: '45',
+    },
   },
+};
+
+const EMPTY_WOKWI_STATE = {
+  connStatus: 'disconnected',
+  telemetry: null,
+  lastPacketMs: null,
+  note: 'Ready. Start Wokwi for this pond and click Connect Wokwi.',
+  pendingCmd: '',
+  trend: [],
 };
 
 const INITIAL_SCHEDULES = [
@@ -94,39 +130,59 @@ export default function DashboardPage() {
   const [feederOn, setFeederOn] = useState(false);
   const [isFeeding, setIsFeeding] = useState(false);
   const [lowDoSim, setLowDoSim] = useState(false);
-  const [limits, setLimits] = useState({ doMin: '5.0', phMin: '7.0', tempMax: '32.0' });
   const [schedules, setSchedules] = useState(INITIAL_SCHEDULES);
   const [alerts, setAlerts] = useState(INITIAL_ALERTS);
 
-  // Wokwi virtual simulation state
+  // Per-pond Wokwi virtual simulation state
   const [wokwiBrokerUrl, setWokwiBrokerUrl] = useState(DEFAULT_WOKWI_CONFIG.brokerUrl);
-  const [wokwiTopicPrefix, setWokwiTopicPrefix] = useState(DEFAULT_WOKWI_CONFIG.topicPrefix);
-  const [wokwiConnStatus, setWokwiConnStatus] = useState('disconnected');
-  const [wokwiTelemetry, setWokwiTelemetry] = useState(null);
-  const [wokwiLastPacketMs, setWokwiLastPacketMs] = useState(null);
-  const [wokwiNote, setWokwiNote] = useState(
-    'Ready. Start your Wokwi ESP32 project and click Connect Wokwi.'
-  );
-  const [wokwiPendingCmd, setWokwiPendingCmd] = useState('');
-  const [wokwiTrend, setWokwiTrend] = useState([]);
+  const [wokwiByPond, setWokwiByPond] = useState({});
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const wokwiServiceRef = useRef(null);
+  const wokwiServicesRef = useRef({});
   const feedTimeoutRef = useRef(null);
 
   useEffect(() => {
-    wokwiServiceRef.current = new WokwiMqttService();
     const tick = setInterval(() => setNowMs(Date.now()), 2000);
     return () => {
       clearInterval(tick);
       if (feedTimeoutRef.current) clearTimeout(feedTimeoutRef.current);
-      wokwiServiceRef.current?.disconnect();
+      Object.values(wokwiServicesRef.current).forEach((svc) => svc?.disconnect());
     };
   }, []);
 
   const t = translations[lang];
   const pond = ponds[selectedPond] || Object.values(ponds)[0];
+  const limits = pond.constraints;
   const activeAlertCount = alerts.filter((a) => !a.acknowledged).length;
+
+  const pondWokwi = wokwiByPond[selectedPond] || EMPTY_WOKWI_STATE;
+  const wokwiConnStatus = pondWokwi.connStatus;
+  const wokwiTelemetry = pondWokwi.telemetry;
+  const wokwiLastPacketMs = pondWokwi.lastPacketMs;
+  const wokwiNote = pondWokwi.note;
+  const wokwiPendingCmd = pondWokwi.pendingCmd;
+  const wokwiTrend = pondWokwi.trend;
+
+  function patchPondWokwi(pondId, updater) {
+    setWokwiByPond((prev) => {
+      const current = prev[pondId] || EMPTY_WOKWI_STATE;
+      const patch = typeof updater === 'function' ? updater(current) : updater;
+      return { ...prev, [pondId]: { ...current, ...patch } };
+    });
+  }
+
+  function updateActiveConstraint(field, value) {
+    setPonds((prev) => ({
+      ...prev,
+      [selectedPond]: {
+        ...prev[selectedPond],
+        constraints: {
+          ...prev[selectedPond].constraints,
+          [field]: value,
+        },
+      },
+    }));
+  }
 
   const navItems = [
     { id: 'home', icon: 'home', key: 'nav_home' },
@@ -149,22 +205,22 @@ export default function DashboardPage() {
       : '--'
     : lowDoSim
       ? '3.8'
-      : pond.doVal;
+      : pond.doVal ?? '--';
   const displayTemp = isWokwiMode
     ? hasWokwiData
       ? wokwiTelemetry.temperature.toFixed(1)
       : '--'
-    : pond.tempVal;
+    : pond.tempVal ?? '--';
   const displayPh = isWokwiMode
     ? hasWokwiData
       ? wokwiTelemetry.ph.toFixed(2)
       : '--'
-    : pond.phVal;
+    : pond.phVal ?? '--';
   const displayLevel = isWokwiMode
     ? hasWokwiData
       ? Math.round(wokwiTelemetry.waterLevel).toString()
       : '--'
-    : pond.levelVal;
+    : pond.levelVal ?? '--';
 
   const displayAeratorOn = isWokwiMode
     ? hasWokwiData && wokwiTelemetry.aerator === 'on'
@@ -174,35 +230,41 @@ export default function DashboardPage() {
     : feederOn;
 
   const doNumeric = Number(displayDo);
-  const isLowOxygen = isWokwiMode
-    ? hasWokwiData && doNumeric < Number(limits.doMin || 5.0)
-    : lowDoSim;
+  const isLowOxygen =
+    displayDo !== '--' &&
+    Number.isFinite(doNumeric) &&
+    doNumeric < Number(limits.doMin || 5.0);
 
   function evaluateMetric(key, valStr) {
-    if (valStr === '--') return { tone: 'neutral', label: 'N/A' };
+    if (valStr === '--' || valStr === null || valStr === undefined) {
+      return { tone: 'neutral', label: 'N/A' };
+    }
     const val = Number(valStr);
     if (!Number.isFinite(val)) return { tone: 'neutral', label: 'N/A' };
 
     const doMin = Number(limits.doMin || 5.0);
-    const phMin = Number(limits.phMin || 7.0);
+    const tempMin = Number(limits.tempMin || 24.0);
     const tempMax = Number(limits.tempMax || 32.0);
+    const phMin = Number(limits.phMin || 7.0);
+    const phMax = Number(limits.phMax || 8.5);
+    const waterMin = Number(limits.waterMin || 40);
 
     if (key === 'do') {
       if (val < doMin) return { tone: 'error', label: t.status_low_do };
       return { tone: 'good', label: t.status_good };
     }
     if (key === 'temp') {
-      if (val < 24.0) return { tone: 'warning', label: `${t.status_low} (< 24°C)` };
+      if (val < tempMin) return { tone: 'warning', label: `${t.status_low} (< ${tempMin}°C)` };
       if (val > tempMax) return { tone: 'error', label: `${t.status_high} (> ${tempMax}°C)` };
       return { tone: 'good', label: t.status_good };
     }
     if (key === 'ph') {
       if (val < phMin) return { tone: 'warning', label: `${t.status_low} (< ${phMin})` };
-      if (val > 8.5) return { tone: 'error', label: `${t.status_high} (> 8.5)` };
+      if (val > phMax) return { tone: 'error', label: `${t.status_high} (> ${phMax})` };
       return { tone: 'good', label: t.status_good };
     }
     if (key === 'level') {
-      if (val < 40) return { tone: 'warning', label: `${t.status_low} (< 40%)` };
+      if (val < waterMin) return { tone: 'warning', label: `${t.status_low} (< ${waterMin}%)` };
       return { tone: 'good', label: t.status_good };
     }
     return { tone: 'good', label: t.status_good };
@@ -218,59 +280,82 @@ export default function DashboardPage() {
   );
 
   function handleConnectWokwi() {
+    const targetPondId = selectedPond;
+    const targetPrefix = (pond.topicPrefix || DEFAULT_WOKWI_CONFIG.topicPrefix).trim();
     setSourceMode('wokwi');
-    setWokwiNote('Connecting to HiveMQ WebSocket broker...');
-    wokwiServiceRef.current?.connect(
-      { brokerUrl: wokwiBrokerUrl.trim(), topicPrefix: wokwiTopicPrefix.trim() },
+    patchPondWokwi(targetPondId, { note: 'Connecting to HiveMQ WebSocket broker...' });
+
+    if (!wokwiServicesRef.current[targetPondId]) {
+      wokwiServicesRef.current[targetPondId] = new WokwiMqttService();
+    }
+
+    wokwiServicesRef.current[targetPondId].connect(
+      { brokerUrl: wokwiBrokerUrl.trim(), topicPrefix: targetPrefix },
       {
         onStatus: (status) => {
-          setWokwiConnStatus(status);
           if (status === 'connected') {
-            const { telemetryTopic } = getWokwiTopics(wokwiTopicPrefix.trim());
-            setWokwiNote(`Connected. Subscribed to ${telemetryTopic} (waiting for packets)...`);
+            const { telemetryTopic } = getWokwiTopics(targetPrefix);
+            patchPondWokwi(targetPondId, {
+              connStatus: status,
+              note: `Connected. Subscribed to ${telemetryTopic} (waiting for packets)...`,
+            });
           } else if (status === 'disconnected') {
-            setWokwiNote('Disconnected from Wokwi MQTT broker.');
+            patchPondWokwi(targetPondId, {
+              connStatus: status,
+              note: 'Disconnected from Wokwi MQTT broker.',
+            });
+          } else {
+            patchPondWokwi(targetPondId, { connStatus: status });
           }
         },
         onTelemetry: (payload) => {
-          setWokwiTelemetry(payload);
-          setWokwiLastPacketMs(Date.now());
-          setWokwiPendingCmd('');
-          setWokwiNote(`Receiving simulated telemetry from ${payload.deviceId}`);
-          setWokwiTrend((prev) => [
-            ...prev.slice(-19),
-            { doVal: payload.dissolvedOxygen, tempVal: payload.temperature },
-          ]);
+          patchPondWokwi(targetPondId, (cur) => ({
+            telemetry: payload,
+            lastPacketMs: Date.now(),
+            pendingCmd: '',
+            note: `Receiving simulated telemetry from ${payload.deviceId}`,
+            trend: [
+              ...cur.trend.slice(-19),
+              { doVal: payload.dissolvedOxygen, tempVal: payload.temperature },
+            ],
+          }));
         },
         onIgnoredMessage: (reason) => {
-          setWokwiNote(`Ignored message: ${reason}`);
+          patchPondWokwi(targetPondId, { note: `Ignored message: ${reason}` });
         },
       }
     );
   }
 
   function handleDisconnectWokwi() {
-    wokwiServiceRef.current?.disconnect();
-    setWokwiConnStatus('disconnected');
-    setWokwiTelemetry(null);
-    setWokwiLastPacketMs(null);
-    setWokwiPendingCmd('');
-    setWokwiNote('Disconnected from Wokwi MQTT broker.');
+    const targetPondId = selectedPond;
+    wokwiServicesRef.current[targetPondId]?.disconnect();
+    patchPondWokwi(targetPondId, {
+      connStatus: 'disconnected',
+      telemetry: null,
+      lastPacketMs: null,
+      pendingCmd: '',
+      note: 'Disconnected from Wokwi MQTT broker.',
+    });
   }
 
   function handleToggleAerator() {
     if (isWokwiMode) {
       if (wokwiConnStatus !== 'connected') {
-        setWokwiNote('Connect to Wokwi first before sending aerator commands.');
+        patchPondWokwi(selectedPond, {
+          note: 'Connect to Wokwi first before sending aerator commands.',
+        });
         return;
       }
       const nextAction = displayAeratorOn ? 'off' : 'on';
-      const sent = wokwiServiceRef.current?.publishCommand({
+      const sent = wokwiServicesRef.current[selectedPond]?.publishCommand({
         target: 'aerator',
         action: nextAction,
       });
       if (sent) {
-        setWokwiPendingCmd(`Sent aerator:${nextAction} — awaiting ESP32 telemetry confirmation...`);
+        patchPondWokwi(selectedPond, {
+          pendingCmd: `Sent aerator:${nextAction} — awaiting ESP32 telemetry confirmation...`,
+        });
       }
       return;
     }
@@ -288,15 +373,19 @@ export default function DashboardPage() {
   function handleFeedNow() {
     if (isWokwiMode) {
       if (wokwiConnStatus !== 'connected') {
-        setWokwiNote('Connect to Wokwi first before triggering feeder.');
+        patchPondWokwi(selectedPond, {
+          note: 'Connect to Wokwi first before triggering feeder.',
+        });
         return;
       }
-      const sent = wokwiServiceRef.current?.publishCommand({
+      const sent = wokwiServicesRef.current[selectedPond]?.publishCommand({
         target: 'feeder',
         action: 'trigger',
       });
       if (sent) {
-        setWokwiPendingCmd('Sent feeder:trigger (3.5s pulse) — awaiting ESP32 confirmation...');
+        patchPondWokwi(selectedPond, {
+          pendingCmd: 'Sent feeder:trigger (3.5s pulse) — awaiting ESP32 confirmation...',
+        });
       }
       return;
     }
@@ -321,14 +410,17 @@ export default function DashboardPage() {
     demo: {
       dotClass: 'bg-light-tertiary',
       title: 'Demo Data Active:',
-      desc: 'Values are generated in the browser for demonstration. Not real pond telemetry.',
+      desc:
+        displayDo === '--'
+          ? `No sensor values recorded for ${pond.label} yet (showing --).`
+          : 'Values are generated in the browser for demonstration. Not real pond telemetry.',
     },
     wokwi:
       hasWokwiData && !isWokwiStale
         ? {
             dotClass: 'bg-light-primary',
             title: 'Wokwi Virtual Simulation Live:',
-            desc: `Streaming synthetic ESP32 telemetry from ${wokwiTelemetry.deviceId} (simulated: true). Not real pond sensors.`,
+            desc: `Streaming synthetic ESP32 telemetry from ${wokwiTelemetry.deviceId} on ${pond.topicPrefix} (simulated: true).`,
           }
         : {
             dotClass: 'bg-warning',
@@ -448,7 +540,10 @@ export default function DashboardPage() {
             <select
               id="pond-select"
               value={selectedPond}
-              onChange={(e) => setSelectedPond(e.target.value)}
+              onChange={(e) => {
+                setSelectedPond(e.target.value);
+                setLowDoSim(false);
+              }}
               className="bg-transparent border-none text-label-lg font-semibold text-light-on-surface focus:ring-0 py-0 pr-8"
             >
               {Object.entries(ponds).map(([key, p]) => (
@@ -523,7 +618,7 @@ export default function DashboardPage() {
           <span className="font-mono text-mono-md text-light-on-surface-variant tabular-nums">
             {hasWokwiData
               ? `Last packet ${Math.max(0, Math.floor((nowMs - wokwiLastPacketMs) / 1000))}s ago`
-              : 'Updated just now'}
+              : `DO ≥ ${limits.doMin} • Temp ${limits.tempMin}–${limits.tempMax}°C • pH ${limits.phMin}–${limits.phMax}`}
           </span>
         </div>
 
@@ -757,7 +852,7 @@ export default function DashboardPage() {
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-headline text-headline-sm text-light-on-surface">
-                        Virtual Simulation
+                        Virtual Simulation ({pond.label.split('|')[0].trim()})
                       </h3>
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-label-sm font-semibold ${
@@ -772,7 +867,7 @@ export default function DashboardPage() {
                       </span>
                     </div>
                     <p className="text-body-md text-light-on-surface-variant">
-                      Connect to Wokwi ESP32 over HiveMQ WebSocket MQTT or test local presets.
+                      Connect this pond&apos;s Wokwi ESP32 over HiveMQ WebSocket MQTT or test presets.
                     </p>
                   </div>
 
@@ -788,13 +883,21 @@ export default function DashboardPage() {
                       className="w-full rounded-sm border-light-outline-variant text-body-md font-mono text-mono-md"
                     />
                     <label htmlFor="wokwi-prefix" className="block text-label-sm text-light-on-surface-variant">
-                      Topic Prefix
+                      Topic Prefix (Per Pond)
                     </label>
                     <input
                       id="wokwi-prefix"
                       type="text"
-                      value={wokwiTopicPrefix}
-                      onChange={(e) => setWokwiTopicPrefix(e.target.value)}
+                      value={pond.topicPrefix}
+                      onChange={(e) =>
+                        setPonds((prev) => ({
+                          ...prev,
+                          [selectedPond]: {
+                            ...prev[selectedPond],
+                            topicPrefix: e.target.value,
+                          },
+                        }))
+                      }
                       className="w-full rounded-sm border-light-outline-variant text-body-md font-mono text-mono-md"
                     />
                     <div className="flex gap-2 pt-1">
@@ -828,7 +931,7 @@ export default function DashboardPage() {
                       }}
                       className="w-full px-4 py-2 rounded-md bg-light-tertiary-container text-light-on-tertiary-container text-label-sm font-semibold text-left hover:opacity-95"
                     >
-                      Demo: Normal Pond (DO {pond.doVal} mg/L)
+                      Demo: Normal Pond (DO {pond.doVal ?? '--'} mg/L)
                     </button>
                     <button
                       type="button"
@@ -943,18 +1046,29 @@ export default function DashboardPage() {
               selectedPond={selectedPond}
               onSelectPond={(id) => {
                 setSelectedPond(id);
+                setLowDoSim(false);
                 setActiveNav('home');
               }}
               onAddPond={({ name, species }) => {
+                const count = Object.keys(ponds).length + 1;
                 const id = `pond_${Date.now()}`;
                 setPonds((prev) => ({
                   ...prev,
                   [id]: {
                     label: `${name} | ${species}`,
-                    doVal: '6.5',
-                    tempVal: '28.0',
-                    phVal: '7.5',
-                    levelVal: '72',
+                    doVal: null,
+                    tempVal: null,
+                    phVal: null,
+                    levelVal: null,
+                    topicPrefix: `aquasmart/demo/thanish-pond-0${count}`,
+                    constraints: {
+                      doMin: '5.0',
+                      tempMin: '24.0',
+                      tempMax: '32.0',
+                      phMin: '7.0',
+                      phMax: '8.5',
+                      waterMin: '40',
+                    },
                   },
                 }));
               }}
@@ -1012,16 +1126,16 @@ export default function DashboardPage() {
             <section className="flex flex-col gap-6">
               <div className="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-6 shadow-sm flex flex-col gap-4">
                 <h2 className="font-headline text-headline-md text-light-on-surface">
-                  Demo Operating Limits &amp; Integrations
+                  Operating Limits — {pond.label}
                 </h2>
                 <div className="p-4 rounded-md bg-warning-container text-on-warning-container flex items-start gap-3">
                   <span className="material-symbols-outlined shrink-0" aria-hidden="true">
                     warning
                   </span>
                   <p className="text-body-md">
-                    <strong>Demo Settings Notice:</strong> These thresholds are editable demo
-                    examples. Actual suitable limits depend on your species (Vannamei shrimp, Rohu,
-                    Catla) and aquaculture expert guidance.
+                    <strong>Per-Pond Constraints:</strong> Changes here apply specifically to{' '}
+                    <strong>{pond.label}</strong>. Actual suitable limits depend on your species
+                    and aquaculture expert guidance.
                   </p>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1034,20 +1148,20 @@ export default function DashboardPage() {
                       type="number"
                       step="0.1"
                       value={limits.doMin}
-                      onChange={(e) => setLimits({ ...limits, doMin: e.target.value })}
+                      onChange={(e) => updateActiveConstraint('doMin', e.target.value)}
                       className="w-full rounded-sm border-light-outline-variant tabular-nums"
                     />
                   </div>
                   <div>
-                    <label htmlFor="limit-ph-min" className="block text-label-md text-light-on-surface mb-1">
-                      Safe pH Range (Min)
+                    <label htmlFor="limit-temp-min" className="block text-label-md text-light-on-surface mb-1">
+                      Min Temperature (°C)
                     </label>
                     <input
-                      id="limit-ph-min"
+                      id="limit-temp-min"
                       type="number"
-                      step="0.1"
-                      value={limits.phMin}
-                      onChange={(e) => setLimits({ ...limits, phMin: e.target.value })}
+                      step="0.5"
+                      value={limits.tempMin}
+                      onChange={(e) => updateActiveConstraint('tempMin', e.target.value)}
                       className="w-full rounded-sm border-light-outline-variant tabular-nums"
                     />
                   </div>
@@ -1060,7 +1174,46 @@ export default function DashboardPage() {
                       type="number"
                       step="0.5"
                       value={limits.tempMax}
-                      onChange={(e) => setLimits({ ...limits, tempMax: e.target.value })}
+                      onChange={(e) => updateActiveConstraint('tempMax', e.target.value)}
+                      className="w-full rounded-sm border-light-outline-variant tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="limit-ph-min" className="block text-label-md text-light-on-surface mb-1">
+                      Safe pH (Min)
+                    </label>
+                    <input
+                      id="limit-ph-min"
+                      type="number"
+                      step="0.1"
+                      value={limits.phMin}
+                      onChange={(e) => updateActiveConstraint('phMin', e.target.value)}
+                      className="w-full rounded-sm border-light-outline-variant tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="limit-ph-max" className="block text-label-md text-light-on-surface mb-1">
+                      Safe pH (Max)
+                    </label>
+                    <input
+                      id="limit-ph-max"
+                      type="number"
+                      step="0.1"
+                      value={limits.phMax}
+                      onChange={(e) => updateActiveConstraint('phMax', e.target.value)}
+                      className="w-full rounded-sm border-light-outline-variant tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="limit-water-min" className="block text-label-md text-light-on-surface mb-1">
+                      Min Water Level (%)
+                    </label>
+                    <input
+                      id="limit-water-min"
+                      type="number"
+                      step="1"
+                      value={limits.waterMin}
+                      onChange={(e) => updateActiveConstraint('waterMin', e.target.value)}
                       className="w-full rounded-sm border-light-outline-variant tabular-nums"
                     />
                   </div>

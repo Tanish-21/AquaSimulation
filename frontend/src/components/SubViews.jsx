@@ -43,7 +43,13 @@ export function PondsView({ ponds, selectedPond, onSelectPond, onAddPond, t }) {
                     )}
                   </div>
                   <p className="text-body-md text-light-on-surface-variant mt-1">
-                    DO {pond.doVal} mg/L • Temp {pond.tempVal}°C • pH {pond.phVal}
+                    DO {pond.doVal ?? '--'} mg/L • Temp {pond.tempVal ?? '--'}°C • pH {pond.phVal ?? '--'}
+                  </p>
+                  <p className="text-label-sm text-light-on-surface-variant mt-1">
+                    Limits: DO ≥ {pond.constraints.doMin} • Temp {pond.constraints.tempMin}–{pond.constraints.tempMax}°C • pH {pond.constraints.phMin}–{pond.constraints.phMax}
+                  </p>
+                  <p className="text-label-sm font-mono text-light-primary mt-0.5 truncate">
+                    {pond.topicPrefix}
                   </p>
                 </div>
                 {!isActive && (
