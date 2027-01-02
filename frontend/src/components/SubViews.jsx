@@ -204,7 +204,7 @@ export function FeedingView({ schedules, onToggleSchedule, onAddSchedule, onFeed
   );
 }
 
-export function AlertsView({ alerts, onAcknowledge, onClearResolved, t }) {
+export function AlertsView({ alerts, onAcknowledge, onClearResolved, clearFeedback, t }) {
   return (
     <section className="flex flex-col gap-6">
       <div className="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-6 shadow-sm flex flex-col gap-4">
@@ -217,12 +217,21 @@ export function AlertsView({ alerts, onAcknowledge, onClearResolved, t }) {
             <button
               type="button"
               onClick={onClearResolved}
-              className="px-4 py-2 rounded-full bg-light-surface-container text-light-on-surface text-label-sm font-semibold"
+              className="px-4 py-2 rounded-full bg-light-surface-container text-light-on-surface text-label-sm font-semibold hover:bg-light-surface-container-high transition-colors"
             >
               {t.clear_alerts}
             </button>
           )}
         </div>
+
+        {clearFeedback && (
+          <div className="p-3 rounded-md bg-warning-container text-on-warning-container flex items-center gap-2 text-body-md font-medium">
+            <span className="material-symbols-outlined shrink-0" aria-hidden="true">
+              warning
+            </span>
+            <span>{clearFeedback}</span>
+          </div>
+        )}
 
         {alerts.length === 0 ? (
           <div className="p-4 rounded-md bg-light-tertiary-container text-light-on-tertiary-container text-body-md font-medium">

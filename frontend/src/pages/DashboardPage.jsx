@@ -190,6 +190,7 @@ export default function DashboardPage() {
   const [lowDoSim, setLowDoSim] = useState(false);
   const [schedules, setSchedules] = useState(INITIAL_SCHEDULES);
   const [alerts, setAlerts] = useState(INITIAL_ALERTS);
+  const [alertClearNote, setAlertClearNote] = useState('');
 
   // Per-pond Wokwi virtual simulation state
   const [wokwiBrokerUrl, setWokwiBrokerUrl] = useState(DEFAULT_WOKWI_CONFIG.brokerUrl);
@@ -356,6 +357,7 @@ export default function DashboardPage() {
         if (!activeAlertKeysRef.current.has(fullKey)) {
           newAlerts.push({
             id: `${fullKey}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+            issueKey: fullKey,
             pondId,
             pondLabel: pondObj.label,
             severity: issue.severity,
@@ -1171,12 +1173,33 @@ export default function DashboardPage() {
           {activeNav === 'alerts' && (
             <AlertsView
               alerts={alerts}
-              onAcknowledge={(id) =>
+              clearFeedback={alertClearNote}
+              onAcknowledge={(id) => {
+                setAlertClearNote('');
                 setAlerts((prev) =>
                   prev.map((a) => (a.id === id ? { ...a, acknowledged: true } : a))
-                )
-              }
-              onClearResolved={() => setAlerts((prev) => prev.filter((a) => !a.acknowledged))}
+                );
+              }}
+              onClearResolved={() => {
+                const activeKeys = activeAlertKeysRef.current;
+                const stillActiveCount = alerts.filter(
+                  (a) => a.acknowledged && a.issueKey && activeKeys.has(a.issueKey)
+                ).length;
+
+                setAlerts((prev) =>
+                  prev.filter(
+                    (a) => !a.acknowledged || (a.issueKey && activeKeys.has(a.issueKey))
+                  )
+                );
+
+                if (stillActiveCount > 0) {
+                  setAlertClearNote(
+                    `Cannot clear ${stillActiveCount} alert(s): dashboard readings are still outside safe limits.`
+                  );
+                } else {
+                  setAlertClearNote('');
+                }
+              }}
               t={t}
             />
           )}
